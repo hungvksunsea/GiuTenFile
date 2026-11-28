@@ -48,6 +48,9 @@ class MainActivity : Activity() {
     private val adapter = FileAdapter()
     private val root: File = Environment.getExternalStorageDirectory()
     private var cwd: File = root
+    private var homeMode = true
+    private var homeGen = 0
+    private val pinnedSet = HashSet<String>()
     private var allEntries: List<File> = emptyList()
     private val selected = LinkedHashSet<File>()
 
@@ -65,12 +68,14 @@ class MainActivity : Activity() {
             val f = File(saved)
             if (f.isDirectory) cwd = f
         }
+        homeMode = savedInstanceState?.getBoolean("home", true) ?: true
         setContentView(buildUi())
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString("cwd", cwd.absolutePath)
+        outState.putBoolean("home", homeMode)
     }
 
     override fun onResume() {
@@ -84,8 +89,8 @@ class MainActivity : Activity() {
         when {
             selected.isNotEmpty() -> clearSelection()
             searchBox.text.isNotEmpty() -> searchBox.setText("")
-            cwd.absolutePath != root.absolutePath && isUnderRoot(cwd.parentFile) -> open(cwd.parentFile!!)
-            else -> super.onBackPressed()
+            homeMode -> super.onBackPressed()
+            else -> goUp()
         }
     }
 
@@ -118,6 +123,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(6), dp(6), dp(6), 0)
         }
+        shortcuts.addView(button("🏠 Trang chính") { goHome() })
         shortcuts.addView(button("📂 Chọn file…") { pickWithSystem() })
         shortcuts.addView(button("Bộ nhớ") { open(root) })
         for ((label, dir) in listOf(
@@ -145,10 +151,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(6), 0, dp(6), 0)
         }
-        pathRow.addView(button("⬆") {
-            val p = cwd.parentFile
-            if (cwd.absolutePath != root.absolutePath && isUnderRoot(p)) open(p!!)
-        })
+        pathRow.addView(button("⬆") { if (!homeMode) goUp() })
         pathView = TextView(this).apply {
             textSize = 13f
             setTextColor(Color.DKGRAY)
@@ -191,7 +194,7 @@ class MainActivity : Activity() {
             setOnItemClickListener { _, _, pos, _ -> onTap(this@MainActivity.adapter.items[pos]) }
             setOnItemLongClickListener { _, _, pos, _ ->
                 val f = this@MainActivity.adapter.items[pos]
-                if (f.isFile) toggle(f)
+                if (f.isFile) toggle(f) else folderMenu(f)
                 true
             }
         }
@@ -215,7 +218,7 @@ class MainActivity : Activity() {
 
         // Hướng dẫn ngắn dưới cùng
         rootLayout.addView(TextView(this).apply {
-            text = "Chạm: gửi file • Giữ lâu: chọn nhiều file"
+            text = "Chạm: gửi file • Giữ lâu file: chọn nhiều • Giữ lâu thư mục: ghim / ẩn"
             textSize = 11f
             setTextColor(Color.GRAY)
             gravity = Gravity.CENTER
@@ -287,13 +290,62 @@ class MainActivity : Activity() {
             return
         }
         cwd = dir
+        homeMode = false
         Prefs.setLastDir(this, dir.absolutePath)
         searchBox.setText("")
         load()
         listView.setSelection(0)
     }
 
+    private fun goHome() {
+        homeMode = true
+        searchBox.setText("")
+        load()
+        listView.setSelection(0)
+    }
+
+    private fun goUp() {
+        val p = cwd.parentFile
+        if (cwd.absolutePath != root.absolutePath && isUnderRoot(p)) open(p!!) else goHome()
+    }
+
+    private fun loadHome() {
+        pathView.text = "🏠 Thư mục đã ghim + tài liệu mới nhất"
+        if (!Prefs.homeInitDone(this)) {
+            Prefs.setPinned(this, Docs.defaultPins(root))
+            Prefs.setHomeInitDone(this)
+        }
+        pinnedSet.clear()
+        pinnedSet.addAll(Prefs.pinned(this))
+        val pins = pinnedSet.map { File(it) }.filter { it.isDirectory }.sortedBy { it.name.lowercase(Locale.ROOT) }
+        allEntries = pins
+        emptyView.text = "Đang tìm tài liệu…"
+        applyFilter()
+        emptyView.visibility = View.VISIBLE
+
+        val gen = ++homeGen
+        val hidden = Prefs.hidden(this)
+        val roots = mutableListOf(root)
+        getExternalFilesDirs(null).drop(1).filterNotNull().forEach { d ->
+            val sd = File(d.absolutePath.substringBefore("/Android/"))
+            if (sd.isDirectory) roots.add(sd)
+        }
+        Thread {
+            val docs = try { Docs.recent(roots, hidden) } catch (e: Exception) { emptyList() }
+            runOnUiThread {
+                if (gen != homeGen || !homeMode) return@runOnUiThread
+                allEntries = pins + docs
+                emptyView.text = "Chưa có tài liệu nào"
+                applyFilter()
+            }
+        }.start()
+    }
+
     private fun load() {
+        if (homeMode && hasAccess()) {
+            loadHome()
+            return
+        }
         pathView.text = cwd.absolutePath.replace(root.absolutePath, "Bộ nhớ trong")
         if (!hasAccess()) {
             allEntries = emptyList()
@@ -301,7 +353,14 @@ class MainActivity : Activity() {
             emptyView.text = "Chưa có quyền truy cập tệp"
             return
         }
-        val raw = cwd.listFiles()?.filter { !it.name.startsWith(".") } ?: emptyList()
+        val hidden = Prefs.hidden(this)
+        val docsOnly = Prefs.docsOnly(this)
+        pinnedSet.clear()
+        pinnedSet.addAll(Prefs.pinned(this))
+        val raw = cwd.listFiles()?.filter {
+            !it.name.startsWith(".") && !Docs.isHidden(it, hidden) &&
+                (it.isDirectory || !docsOnly || Docs.isDoc(it))
+        } ?: emptyList()
         val recent = Prefs.sortRecent(this)
         allEntries = raw.sortedWith(
             compareBy<File> { !it.isDirectory }.then(
@@ -359,6 +418,59 @@ class MainActivity : Activity() {
                     5 -> toggle(f)
                 }
             }
+            .show()
+    }
+
+    private fun folderMenu(f: File) {
+        val isPinned = f.absolutePath in Prefs.pinned(this)
+        val options = arrayOf(
+            if (isPinned) "📌 Bỏ ghim khỏi Trang chính" else "📌 Ghim lên Trang chính",
+            "🙈 Ẩn thư mục này",
+            "📂 Mở thư mục"
+        )
+        AlertDialog.Builder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
+            .setTitle(f.name)
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> {
+                        val set = Prefs.pinned(this)
+                        if (isPinned) set.remove(f.absolutePath) else set.add(f.absolutePath)
+                        Prefs.setPinned(this, set)
+                        Toast.makeText(this, if (isPinned) "Đã bỏ ghim" else "Đã ghim lên Trang chính",
+                            Toast.LENGTH_SHORT).show()
+                        load()
+                    }
+                    1 -> {
+                        val set = Prefs.hidden(this)
+                        set.add(f.absolutePath)
+                        Prefs.setHidden(this, set)
+                        val pins = Prefs.pinned(this)
+                        if (pins.remove(f.absolutePath)) Prefs.setPinned(this, pins)
+                        Toast.makeText(this, "Đã ẩn. Hiện lại trong ⚙ Cài đặt", Toast.LENGTH_SHORT).show()
+                        load()
+                    }
+                    2 -> open(f)
+                }
+            }
+            .show()
+    }
+
+    private fun showHiddenManager() {
+        val list = Prefs.hidden(this).sorted()
+        if (list.isEmpty()) {
+            Toast.makeText(this, "Chưa ẩn thư mục nào", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val labels = list.map { it.replace(root.absolutePath, "Bộ nhớ trong") }.toTypedArray()
+        val keep = BooleanArray(list.size) { true }
+        AlertDialog.Builder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
+            .setTitle("Thư mục đã ẩn – bỏ tích để hiện lại")
+            .setMultiChoiceItems(labels, keep) { _, w, c -> keep[w] = c }
+            .setPositiveButton("Lưu") { _, _ ->
+                Prefs.setHidden(this, list.filterIndexed { i, _ -> keep[i] }.toSet())
+                load()
+            }
+            .setNegativeButton("Hủy", null)
             .show()
     }
 
@@ -421,10 +533,11 @@ class MainActivity : Activity() {
             "Bấm gửi là mở thẳng Zalo",
             "Ảnh/video gửi dạng FILE (giữ tên, không bị nén)",
             "Chế độ tương thích (trả thêm đường dẫn thật – chỉ bật nếu vẫn sai tên)",
-            "Gửi bằng đường dẫn trực tiếp (chống Zalo chèn mã vào tên) – khuyên dùng"
+            "Gửi bằng đường dẫn trực tiếp (chống Zalo chèn mã vào tên) – khuyên dùng",
+            "Chỉ hiện tài liệu & file scan (ẩn ảnh, nhạc, file khác cho gọn)"
         )
         val checked = booleanArrayOf(
-            Prefs.directZalo(this), Prefs.mediaAsFile(this), Prefs.exposeData(this), Prefs.directPath(this)
+            Prefs.directZalo(this), Prefs.mediaAsFile(this), Prefs.exposeData(this), Prefs.directPath(this), Prefs.docsOnly(this)
         )
         AlertDialog.Builder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
             .setTitle("Cài đặt")
@@ -434,7 +547,10 @@ class MainActivity : Activity() {
                 Prefs.setMediaAsFile(this, checked[1])
                 Prefs.setExposeData(this, checked[2])
                 Prefs.setDirectPath(this, checked[3])
+                Prefs.setDocsOnly(this, checked[4])
+                load()
             }
+            .setNeutralButton("Thư mục đã ẩn…") { _, _ -> showHiddenManager() }
             .setNegativeButton("Hủy", null)
             .show()
     }
@@ -524,9 +640,11 @@ class MainActivity : Activity() {
             h.name.text = f.name
             h.info.text = if (f.isDirectory) {
                 val n = f.list()?.size ?: 0
-                "$n mục • ${dateFmt.format(Date(f.lastModified()))}"
+                (if (f.absolutePath in pinnedSet) "📌 " else "") +
+                    "$n mục • ${dateFmt.format(Date(f.lastModified()))}"
             } else {
-                (if (Thumbs.isVideo(f)) "🎬 " else "") +
+                (if (homeMode) "📁 ${f.parentFile?.name ?: ""} • " else "") +
+                    (if (Thumbs.isVideo(f)) "🎬 " else "") +
                     "${Incoming.humanSize(f.length())} • ${dateFmt.format(Date(f.lastModified()))}"
             }
             row.setBackgroundColor(if (isSel) Color.parseColor("#CCFBF1") else Color.TRANSPARENT)

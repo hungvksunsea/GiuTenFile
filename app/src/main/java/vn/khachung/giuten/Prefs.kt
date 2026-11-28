@@ -29,4 +29,18 @@ object Prefs {
 
     fun lastDir(c: Context): String? = sp(c).getString("last_dir", null)
     fun setLastDir(c: Context, v: String) = sp(c).edit().putString("last_dir", v).apply()
+
+    // ── Trang chính / ẩn thư mục ──
+    fun pinned(c: Context): MutableSet<String> = HashSet(sp(c).getStringSet("pinned", emptySet()) ?: emptySet())
+    fun setPinned(c: Context, v: Set<String>) = sp(c).edit().putStringSet("pinned", HashSet(v)).apply()
+
+    fun hidden(c: Context): MutableSet<String> = HashSet(sp(c).getStringSet("hidden", emptySet()) ?: emptySet())
+    fun setHidden(c: Context, v: Set<String>) = sp(c).edit().putStringSet("hidden", HashSet(v)).apply()
+
+    /** Khi duyệt thư mục chỉ hiện tài liệu (PDF, Word, Excel, file scan…), ẩn file khác. */
+    fun docsOnly(c: Context) = sp(c).getBoolean("docs_only", true)
+    fun setDocsOnly(c: Context, v: Boolean) = sp(c).edit().putBoolean("docs_only", v).apply()
+
+    fun homeInitDone(c: Context) = sp(c).getBoolean("home_init", false)
+    fun setHomeInitDone(c: Context) = sp(c).edit().putBoolean("home_init", true).apply()
 }
