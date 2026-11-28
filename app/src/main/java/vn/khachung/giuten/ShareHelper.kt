@@ -42,8 +42,10 @@ object ShareHelper {
      */
     fun share(activity: Activity, files: List<File>, toZalo: Boolean, direct: Boolean = Prefs.directPath(activity)) {
         if (files.isEmpty()) return
-        val useDirect = direct && files.all { isPublic(it) }
-        if (direct && !useDirect) {
+        // Đường dẫn trực tiếp CHỈ dùng cho Zalo (Viber và app khác không đọc được file:// → treo)
+        val zaloTarget = toZalo && isZaloInstalled(activity)
+        val useDirect = direct && zaloTarget && files.all { isPublic(it) }
+        if (direct && zaloTarget && !useDirect) {
             Toast.makeText(activity, "File không nằm ở bộ nhớ chung – dùng cách gửi chuẩn", Toast.LENGTH_SHORT).show()
         }
         val mediaAsFile = Prefs.mediaAsFile(activity)
@@ -76,7 +78,7 @@ object ShareHelper {
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
 
-        if (toZalo && isZaloInstalled(activity)) {
+        if (zaloTarget) {
             if (!useDirect) {
                 for (u in uris) activity.grantUriPermission(ZALO, u, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
@@ -85,6 +87,10 @@ object ShareHelper {
                 activity.startActivity(intent)
                 return
             } catch (e: ActivityNotFoundException) {
+                if (useDirect) {
+                    share(activity, files, toZalo = false, direct = false)
+                    return
+                }
                 intent.setPackage(null)
             }
         } else if (toZalo) {
