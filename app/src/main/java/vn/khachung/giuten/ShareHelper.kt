@@ -7,6 +7,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.os.StrictMode
 import android.widget.Toast
 import java.io.File
 
@@ -20,12 +23,29 @@ object ShareHelper {
         false
     }
 
+    fun hasAllFiles(ctx: Context): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Environment.isExternalStorageManager()
+        else ctx.checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) ==
+                PackageManager.PERMISSION_GRANTED
+
+    /** File nằm ở bộ nhớ dùng chung (app khác như Zalo có thể đọc trực tiếp theo đường dẫn). */
+    fun isPublic(f: File): Boolean {
+        val p = f.absolutePath
+        return p.startsWith("/storage/") && !p.contains("/Android/data/") && !p.contains("/Android/obb/")
+    }
+
     /**
-     * Gửi danh sách file với tên được giữ nguyên.
-     * @param toZalo true = mở thẳng Zalo; false = hiện bảng chọn ứng dụng.
+     * @param toZalo true = mở thẳng Zalo; false = bảng chọn ứng dụng.
+     * @param direct true = gửi bằng đường dẫn trực tiếp (file://) – Zalo đọc thẳng file gốc,
+     *               không tạo bản sao nên không chèn mã vào tên.
+     *               false = gửi qua content:// (cách chuẩn của Android).
      */
-    fun share(activity: Activity, files: List<File>, toZalo: Boolean) {
+    fun share(activity: Activity, files: List<File>, toZalo: Boolean, direct: Boolean = Prefs.directPath(activity)) {
         if (files.isEmpty()) return
+        val useDirect = direct && files.all { isPublic(it) }
+        if (direct && !useDirect) {
+            Toast.makeText(activity, "File không nằm ở bộ nhớ chung – dùng cách gửi chuẩn", Toast.LENGTH_SHORT).show()
+        }
         val mediaAsFile = Prefs.mediaAsFile(activity)
 
         val uris = ArrayList<Uri>()
@@ -33,8 +53,13 @@ object ShareHelper {
         for (f in files) {
             val m = NameKeepProvider.mimeOf(f.name)
             val asDoc = mediaAsFile && NameKeepProvider.isMedia(m)
-            uris.add(NameKeepProvider.uriFor(activity, f, asDoc))
+            uris.add(if (useDirect) Uri.fromFile(f) else NameKeepProvider.uriFor(activity, f, asDoc))
             mimes.add(if (asDoc) NameKeepProvider.OCTET else m)
+        }
+
+        if (useDirect) {
+            // Cho phép truyền file:// (Android chặn mặc định từ bản 7.0)
+            StrictMode.setVmPolicy(StrictMode.VmPolicy.Builder().build())
         }
 
         val intent: Intent = if (uris.size == 1) {
@@ -44,15 +69,17 @@ object ShareHelper {
         }
         intent.type = commonType(mimes)
 
-        // ClipData: nhãn = tên file; cũng là kênh cấp quyền đọc URI cho app nhận
-        val clip = ClipData(files[0].name, mimes.distinct().toTypedArray(), ClipData.Item(uris[0]))
-        for (i in 1 until uris.size) clip.addItem(ClipData.Item(uris[i]))
-        intent.clipData = clip
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (!useDirect) {
+            val clip = ClipData(files[0].name, mimes.distinct().toTypedArray(), ClipData.Item(uris[0]))
+            for (i in 1 until uris.size) clip.addItem(ClipData.Item(uris[i]))
+            intent.clipData = clip
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
 
         if (toZalo && isZaloInstalled(activity)) {
-            // Cấp quyền trực tiếp cho Zalo để Zalo đọc được cả khi upload chạy nền
-            for (u in uris) activity.grantUriPermission(ZALO, u, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            if (!useDirect) {
+                for (u in uris) activity.grantUriPermission(ZALO, u, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
             intent.setPackage(ZALO)
             try {
                 activity.startActivity(intent)
@@ -66,6 +93,19 @@ object ShareHelper {
 
         val title = if (files.size == 1) "Gửi \"${files[0].name}\"" else "Gửi ${files.size} file"
         activity.startActivity(Intent.createChooser(intent, title))
+    }
+
+    /** Mở xem file bằng app xem mặc định. */
+    fun view(activity: Activity, f: File) {
+        val uri = NameKeepProvider.uriFor(activity, f, false)
+        val i = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, NameKeepProvider.mimeOf(f.name))
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try {
+            activity.startActivity(Intent.createChooser(i, f.name))
+        } catch (e: Exception) {
+            Toast.makeText(activity, "Không có app mở được file này", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun commonType(mimes: List<String>): String {

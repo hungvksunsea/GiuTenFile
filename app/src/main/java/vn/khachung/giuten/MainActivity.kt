@@ -333,10 +333,13 @@ class MainActivity : Activity() {
 
     private fun fileMenu(f: File) {
         val zalo = ShareHelper.isZaloInstalled(this)
+        val direct = Prefs.directPath(this)
         val options = arrayOf(
             if (zalo) "📤 Gửi qua Zalo (giữ nguyên tên)" else "📤 Gửi (giữ nguyên tên)",
+            "🔁 Gửi Zalo – cách dự phòng (" + (if (direct) "content://" else "đường dẫn trực tiếp") + ")",
             "📲 Gửi qua ứng dụng khác",
             "✏️ Đổi tên rồi gửi (file gốc không đổi)",
+            "👁 Xem file",
             "☑️ Chọn nhiều file"
         )
         AlertDialog.Builder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
@@ -344,14 +347,16 @@ class MainActivity : Activity() {
             .setItems(options) { _, which ->
                 when (which) {
                     0 -> ShareHelper.share(this, listOf(f), toZalo = true)
-                    1 -> ShareHelper.share(this, listOf(f), toZalo = false)
-                    2 -> Flow.renameDialog(this, f.name) { newName ->
+                    1 -> ShareHelper.share(this, listOf(f), toZalo = true, direct = !direct)
+                    2 -> ShareHelper.share(this, listOf(f), toZalo = false)
+                    3 -> Flow.renameDialog(this, f.name) { newName ->
                         if (newName != null) {
                             val item = Incoming.fromFile(f).also { it.name = newName }
                             Flow.send(this, listOf(item), Prefs.directZalo(this)) {}
                         }
                     }
-                    3 -> toggle(f)
+                    4 -> ShareHelper.view(this, f)
+                    5 -> toggle(f)
                 }
             }
             .show()
@@ -415,10 +420,11 @@ class MainActivity : Activity() {
         val labels = arrayOf(
             "Bấm gửi là mở thẳng Zalo",
             "Ảnh/video gửi dạng FILE (giữ tên, không bị nén)",
-            "Chế độ tương thích (trả thêm đường dẫn thật – chỉ bật nếu vẫn sai tên)"
+            "Chế độ tương thích (trả thêm đường dẫn thật – chỉ bật nếu vẫn sai tên)",
+            "Gửi bằng đường dẫn trực tiếp (chống Zalo chèn mã vào tên) – khuyên dùng"
         )
         val checked = booleanArrayOf(
-            Prefs.directZalo(this), Prefs.mediaAsFile(this), Prefs.exposeData(this)
+            Prefs.directZalo(this), Prefs.mediaAsFile(this), Prefs.exposeData(this), Prefs.directPath(this)
         )
         AlertDialog.Builder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
             .setTitle("Cài đặt")
@@ -427,6 +433,7 @@ class MainActivity : Activity() {
                 Prefs.setDirectZalo(this, checked[0])
                 Prefs.setMediaAsFile(this, checked[1])
                 Prefs.setExposeData(this, checked[2])
+                Prefs.setDirectPath(this, checked[3])
             }
             .setNegativeButton("Hủy", null)
             .show()
@@ -434,7 +441,13 @@ class MainActivity : Activity() {
 
     // ───────────────────────────── Adapter ─────────────────────────────
 
-    private class Holder(val icon: TextView, val name: TextView, val info: TextView)
+    private class Holder(
+        val icon: TextView,
+        val thumb: android.widget.ImageView,
+        val check: TextView,
+        val name: TextView,
+        val info: TextView
+    )
 
     private inner class FileAdapter : BaseAdapter() {
         var items: List<File> = emptyList()
@@ -450,9 +463,29 @@ class MainActivity : Activity() {
                 row = LinearLayout(this@MainActivity).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(12), dp(8), dp(12), dp(8))
+                    setPadding(dp(10), dp(6), dp(12), dp(6))
                 }
-                val icon = TextView(this@MainActivity).apply { textSize = 24f; gravity = Gravity.CENTER }
+                val box = android.widget.FrameLayout(this@MainActivity)
+                val icon = TextView(this@MainActivity).apply { textSize = 28f; gravity = Gravity.CENTER }
+                val thumb = android.widget.ImageView(this@MainActivity).apply {
+                    scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                    setBackgroundColor(Color.parseColor("#EEEEEE"))
+                    clipToOutline = true
+                }
+                val check = TextView(this@MainActivity).apply {
+                    text = "✅"
+                    textSize = 18f
+                    gravity = Gravity.END or Gravity.TOP
+                }
+                val full = android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                box.addView(icon, full)
+                box.addView(thumb, android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                box.addView(check, android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+
                 val texts = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
                 val name = TextView(this@MainActivity).apply {
                     textSize = 15f
@@ -463,11 +496,11 @@ class MainActivity : Activity() {
                 val info = TextView(this@MainActivity).apply { textSize = 12f; setTextColor(Color.GRAY) }
                 texts.addView(name)
                 texts.addView(info)
-                row.addView(icon, LinearLayout.LayoutParams(dp(44), dp(44)))
+                row.addView(box, LinearLayout.LayoutParams(dp(THUMB_DP), dp(THUMB_DP)))
                 row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    leftMargin = dp(10)
+                    leftMargin = dp(12)
                 })
-                h = Holder(icon, name, info)
+                h = Holder(icon, thumb, check, name, info)
                 row.tag = h
             } else {
                 row = convertView as LinearLayout
@@ -476,17 +509,25 @@ class MainActivity : Activity() {
 
             val f = items[position]
             val isSel = selected.contains(f)
-            h.icon.text = when {
-                isSel -> "✅"
-                f.isDirectory -> "📁"
-                else -> iconFor(f.name)
+
+            if (Thumbs.load(f, h.thumb, dp(THUMB_DP))) {
+                h.thumb.visibility = View.VISIBLE
+                h.icon.text = if (Thumbs.isVideo(f)) "🎬" else ""
+            } else {
+                h.thumb.tag = null
+                h.thumb.setImageDrawable(null)
+                h.thumb.visibility = View.GONE
+                h.icon.text = if (f.isDirectory) "📁" else iconFor(f.name)
             }
+            h.check.visibility = if (isSel) View.VISIBLE else View.GONE
+
             h.name.text = f.name
             h.info.text = if (f.isDirectory) {
                 val n = f.list()?.size ?: 0
                 "$n mục • ${dateFmt.format(Date(f.lastModified()))}"
             } else {
-                "${Incoming.humanSize(f.length())} • ${dateFmt.format(Date(f.lastModified()))}"
+                (if (Thumbs.isVideo(f)) "🎬 " else "") +
+                    "${Incoming.humanSize(f.length())} • ${dateFmt.format(Date(f.lastModified()))}"
             }
             row.setBackgroundColor(if (isSel) Color.parseColor("#CCFBF1") else Color.TRANSPARENT)
             h.name.setTextColor(if (isSel) accent else Color.BLACK)
@@ -512,5 +553,6 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQ_PICK = 42
+        private const val THUMB_DP = 64
     }
 }

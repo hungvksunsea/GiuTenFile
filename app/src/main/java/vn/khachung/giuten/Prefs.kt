@@ -19,6 +19,10 @@ object Prefs {
     fun exposeData(c: Context) = sp(c).getBoolean("expose_data", false)
     fun setExposeData(c: Context, v: Boolean) = sp(c).edit().putBoolean("expose_data", v).apply()
 
+    /** Gửi bằng đường dẫn trực tiếp (file://) để Zalo không chèn mã vào tên. Mặc định bật. */
+    fun directPath(c: Context) = sp(c).getBoolean("direct_path", true)
+    fun setDirectPath(c: Context, v: Boolean) = sp(c).edit().putBoolean("direct_path", v).apply()
+
     /** Sắp xếp: true = mới nhất trước, false = theo tên. */
     fun sortRecent(c: Context) = sp(c).getBoolean("sort_recent", false)
     fun setSortRecent(c: Context, v: Boolean) = sp(c).edit().putBoolean("sort_recent", v).apply()

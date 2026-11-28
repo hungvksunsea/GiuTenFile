@@ -87,7 +87,7 @@ object Incoming {
      * Còn lại → chép vào cache với đúng tên đã chọn.
      */
     fun prepare(ctx: Context, items: List<Item>): List<File> {
-        val dir = File(ctx.cacheDir, "out/" + System.currentTimeMillis())
+        val dir = File(tempRoot(ctx), System.currentTimeMillis().toString())
         val used = HashSet<String>()
         val result = ArrayList<File>()
         for (it in items) {
@@ -112,11 +112,28 @@ object Incoming {
         return result
     }
 
+    /**
+     * Nơi chứa bản sao tạm (file đổi tên / file nhận từ app khác).
+     * Chế độ đường dẫn trực tiếp: đặt ở bộ nhớ chung để Zalo đọc thẳng được.
+     */
+    fun tempRoot(ctx: Context): File =
+        if (Prefs.directPath(ctx) && ShareHelper.hasAllFiles(ctx)) publicTemp()
+        else File(ctx.cacheDir, "out")
+
+    private fun publicTemp() = File(
+        android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
+        "GiuTenFile_tam"
+    )
+
     /** Xóa bản sao tạm cũ hơn 24 giờ. */
     fun cleanOld(ctx: Context) {
         val now = System.currentTimeMillis()
-        File(ctx.cacheDir, "out").listFiles()?.forEach {
-            if (now - it.lastModified() > 24L * 3600 * 1000) it.deleteRecursively()
+        val dirs = mutableListOf(File(ctx.cacheDir, "out"))
+        if (ShareHelper.hasAllFiles(ctx)) dirs.add(publicTemp())
+        for (d in dirs) {
+            d.listFiles()?.forEach {
+                if (now - it.lastModified() > 24L * 3600 * 1000) it.deleteRecursively()
+            }
         }
     }
 
