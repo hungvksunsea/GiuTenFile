@@ -1,4 +1,4 @@
-package vn.khachung.giuten
+package vn.khachung.scan
 
 import android.app.Activity
 import android.app.AlertDialog
@@ -6,10 +6,8 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Typeface
-import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Bundle
-import android.os.Environment
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -25,7 +23,6 @@ import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import java.io.ByteArrayOutputStream
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -276,27 +273,12 @@ class ScanActivity : Activity() {
 
     private enum class Action { SAVE, ZALO, OTHER }
 
-    private fun outputDir(): File {
-        val dir = if (ShareHelper.hasAllFiles(this)) {
-            File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "Scans")
-        } else {
-            File(externalCacheDir ?: cacheDir, "Scans")
-        }
-        dir.mkdirs()
-        return dir
-    }
-
     private fun export(action: Action) {
         if (pages.isEmpty()) {
             Toast.makeText(this, "Chưa có trang nào", Toast.LENGTH_SHORT).show()
             return
         }
-        val base = Incoming.sanitize(nameBox.text.toString().trim().removeSuffix(".pdf").ifEmpty { "Scan" })
-        val dir = outputDir()
-        var file = File(dir, "$base.pdf")
-        var k = 2
-        while (file.exists()) { file = File(dir, "$base ($k).pdf"); k++ }
-        val target = file
+        val base = Store.sanitize(nameBox.text.toString().trim().removeSuffix(".pdf").ifEmpty { "Scan" })
         val list = ArrayList(pages)
         val m = mode
 
@@ -307,6 +289,7 @@ class ScanActivity : Activity() {
             show()
         }
         Thread {
+            var saved: Store.Saved? = null
             val err: Throwable? = try {
                 val out = ArrayList<PdfWriter.Page>()
                 for ((i, uri) in list.withIndex()) {
@@ -319,24 +302,23 @@ class ScanActivity : Activity() {
                     if (res !== src) res.recycle()
                     src.recycle()
                 }
-                PdfWriter.write(target, out)
+                saved = Store.savePdf(this, base) { os -> PdfWriter.write(os, out) }
                 null
             } catch (e: Throwable) {
                 e
             }
             runOnUiThread {
                 try { progress.dismiss() } catch (_: Exception) {}
-                if (err != null) {
-                    Toast.makeText(this, "Lỗi tạo PDF: ${err.message}", Toast.LENGTH_LONG).show()
+                val s = saved
+                if (err != null || s == null) {
+                    Toast.makeText(this, "Lỗi tạo PDF: ${err?.message}", Toast.LENGTH_LONG).show()
                     return@runOnUiThread
                 }
-                MediaScannerConnection.scanFile(this, arrayOf(target.absolutePath), arrayOf("application/pdf"), null)
-                val shown = target.absolutePath.replace(Environment.getExternalStorageDirectory().absolutePath, "Bộ nhớ trong")
-                Toast.makeText(this, "Đã lưu: $shown", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Đã lưu: Documents/Scans/${s.name}", Toast.LENGTH_LONG).show()
                 when (action) {
                     Action.SAVE -> {}
-                    Action.ZALO -> ShareHelper.share(this, listOf(target), toZalo = true)
-                    Action.OTHER -> ShareHelper.share(this, listOf(target), toZalo = false)
+                    Action.ZALO -> Store.share(this, s, toZalo = true)
+                    Action.OTHER -> Store.share(this, s, toZalo = false)
                 }
             }
         }.start()

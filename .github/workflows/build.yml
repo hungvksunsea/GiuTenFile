@@ -26,13 +26,17 @@ jobs:
         run: gradle --no-daemon assembleRelease
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/release/app-release.apk GiuTenFile.apk
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk GiuTenFile.apk
+          cp scanner/build/outputs/apk/release/scanner-release.apk ScanGiuMau.apk
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: GiuTenFile-apk
-          path: GiuTenFile.apk
+          path: |
+            GiuTenFile.apk
+            ScanGiuMau.apk
 
       # Tạo bản Release để tải APK trực tiếp trên điện thoại (không phải giải nén zip)
       - name: Publish release
@@ -40,7 +44,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="build-${{ github.run_number }}"
-          gh release create "$TAG" GiuTenFile.apk \
+          gh release create "$TAG" GiuTenFile.apk ScanGiuMau.apk \
             --title "Giữ Tên File – bản $TAG" \
-            --notes "Tải file GiuTenFile.apk bên dưới và cài lên điện thoại." \
+            --notes "GiuTenFile.apk: quản lý & gửi file giữ tên. ScanGiuMau.apk: app scan giữ màu chữ ký, xuất PDF." \
             --latest

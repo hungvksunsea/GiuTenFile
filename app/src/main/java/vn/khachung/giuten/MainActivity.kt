@@ -125,7 +125,9 @@ class MainActivity : Activity() {
         }
         shortcuts.addView(button("🏠 Trang chính") { goHome() })
         shortcuts.addView(button("📷 Scan") {
-            startActivity(Intent(this, ScanActivity::class.java))
+            val i = packageManager.getLaunchIntentForPackage("vn.khachung.scan")
+            if (i != null) startActivity(i)
+            else Toast.makeText(this, "Chưa cài app \"Scan Giữ Màu\" – tải ở trang Releases", Toast.LENGTH_LONG).show()
         })
         shortcuts.addView(button("📂 Chọn file…") { pickWithSystem() })
         shortcuts.addView(button("Bộ nhớ") { open(root) })

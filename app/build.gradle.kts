@@ -11,8 +11,8 @@ android {
         applicationId = "vn.khachung.giuten"
         minSdk = 26
         targetSdk = 34
-        versionCode = 5
-        versionName = "2.0"
+        versionCode = 6
+        versionName = "2.1"
     }
 
     buildTypes {
@@ -36,7 +36,3 @@ android {
     }
 }
 
-dependencies {
-    // Trình scan tài liệu của Google: tự nhận mép giấy, căn phẳng trang
-    implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0-beta1")
-}

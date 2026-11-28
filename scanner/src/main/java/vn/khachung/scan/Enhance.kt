@@ -1,4 +1,4 @@
-package vn.khachung.giuten
+package vn.khachung.scan
 
 import android.content.Context
 import android.graphics.Bitmap
