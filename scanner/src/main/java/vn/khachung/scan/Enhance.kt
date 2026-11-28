@@ -3,32 +3,42 @@ package vn.khachung.scan
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Paint
 import android.net.Uri
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 
 /**
- * Bộ lọc làm đẹp trang scan.
+ * Xử lý ảnh trang scan.
  *
- * Vì sao chữ ký xanh hay bị thành đen ở các app scan khác: bộ lọc "tăng cường/tài liệu"
- * thường chuyển ảnh sang xám rồi tăng tương phản → mọi nét mực (xanh, đỏ) đều thành đen.
- *
- * Bộ lọc "Màu nét" ở đây:
- *  1. Ước lượng màu nền giấy (kể cả bóng đổ) rồi CHIA cho nền → giấy trắng tinh, mất bóng,
- *     nhưng tỉ lệ màu của mực được giữ nguyên.
- *  2. Kéo mức đen/trắng + gamma → chữ đậm, nền sạch.
- *  3. Điểm ảnh gần xám → đưa về xám trung tính (chữ đen sạch, không ám màu);
- *     điểm ảnh có màu rõ (mực xanh, dấu đỏ) → TĂNG độ bão hòa để màu tươi hơn.
- *  4. Làm nét (unsharp mask).
+ * Vì sao chữ ký xanh hay bị thành đen ở app khác: bộ lọc "tài liệu" chuyển sang xám rồi
+ * tăng tương phản → mọi nét mực đều thành đen. Chế độ "Màu nét" ở đây chia ảnh cho màu nền
+ * giấy (xóa bóng, nền trắng) nhưng GIỮ tỉ lệ màu của mực, rồi làm tươi các nét có màu.
  */
 object Enhance {
 
     enum class Mode(val label: String) {
-        COLOR("🎨 Màu nét"),
-        ORIGINAL("📷 Gốc"),
-        BW("⚫ Đen trắng")
+        ORIGINAL("Gốc"),
+        COLOR("Màu nét"),
+        GRAY("Độ xám"),
+        BW("Đen trắng")
     }
+
+    /** Thông số chỉnh của 1 trang. shadow/sharpen/glare: 0..100 */
+    class Params(
+        var mode: Mode = Mode.COLOR,
+        var shadow: Int = 80,
+        var sharpen: Int = 50,
+        var glare: Int = 0
+    ) {
+        fun copy() = Params(mode, shadow, sharpen, glare)
+    }
+
+    // ───────────────────────── Đọc ảnh ─────────────────────────
 
     fun load(ctx: Context, uri: Uri, maxSide: Int): Bitmap? {
         val cr = ctx.contentResolver
@@ -52,8 +62,58 @@ object Enhance {
         return scaled
     }
 
-    fun process(src: Bitmap, mode: Mode): Bitmap {
-        if (mode == Mode.ORIGINAL) return src
+    // ───────────────────────── Xoay & cắt ─────────────────────────
+
+    fun rotate(b: Bitmap, deg: Int): Bitmap {
+        val d = ((deg % 360) + 360) % 360
+        if (d == 0) return b
+        val m = Matrix().apply { postRotate(d.toFloat()) }
+        return Bitmap.createBitmap(b, 0, 0, b.width, b.height, m, true)
+    }
+
+    /** Cắt + làm thẳng theo tứ giác (TL, TR, BR, BL) tọa độ chuẩn hóa 0..1. */
+    fun warp(b: Bitmap, q: FloatArray): Bitmap {
+        val w = b.width.toFloat()
+        val h = b.height.toFloat()
+        val src = FloatArray(8) { i -> q[i] * (if (i % 2 == 0) w else h) }
+        val top = hypot(src[2] - src[0], src[3] - src[1])
+        val bottom = hypot(src[4] - src[6], src[5] - src[7])
+        val left = hypot(src[6] - src[0], src[7] - src[1])
+        val right = hypot(src[4] - src[2], src[5] - src[3])
+        val ow = max(1, max(top, bottom).toInt())
+        val oh = max(1, max(left, right).toInt())
+        val dst = floatArrayOf(0f, 0f, ow.toFloat(), 0f, ow.toFloat(), oh.toFloat(), 0f, oh.toFloat())
+        val m = Matrix()
+        m.setPolyToPoly(src, 0, dst, 0, 4)
+        val out = Bitmap.createBitmap(ow, oh, Bitmap.Config.ARGB_8888)
+        Canvas(out).drawBitmap(b, m, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
+        return out
+    }
+
+    fun isFullQuad(q: FloatArray?): Boolean =
+        q == null || (q[0] <= 0.001f && q[1] <= 0.001f && q[2] >= 0.999f && q[3] <= 0.001f &&
+                q[4] >= 0.999f && q[5] >= 0.999f && q[6] <= 0.001f && q[7] >= 0.999f)
+
+    /** Xoay tứ giác 90° theo chiều kim đồng hồ (dùng khi xoay trang sau khi đã cắt). */
+    fun rotateQuadCw(q: FloatArray): FloatArray {
+        // điểm (x,y) → (1-y, x); thứ tự góc dịch theo: TL mới = BL cũ
+        val pts = Array(4) { i -> floatArrayOf(1f - q[i * 2 + 1], q[i * 2]) }
+        val order = intArrayOf(3, 0, 1, 2)
+        return FloatArray(8) { i -> pts[order[i / 2]][i % 2] }
+    }
+
+    fun prepare(src: Bitmap, rotation: Int, quad: FloatArray?): Bitmap {
+        val r = rotate(src, rotation)
+        if (isFullQuad(quad)) return r
+        val out = warp(r, quad!!)
+        if (r !== src) r.recycle()
+        return out
+    }
+
+    // ───────────────────────── Bộ lọc ─────────────────────────
+
+    fun process(src: Bitmap, p: Params): Bitmap {
+        if (p.mode == Mode.ORIGINAL) return src
         val w = src.width
         val h = src.height
         val n = w * h
@@ -61,37 +121,84 @@ object Enhance {
         src.getPixels(px, 0, w, 0, 0, w, h)
         val bg = background(src)
 
-        val lut = if (mode == Mode.BW) levelsLut(80, 210, 1.7) else levelsLut(28, 232, 1.35)
+        // Màu giấy chuẩn (vùng sáng nhất) và độ sáng nền trung vị
+        val samples = ArrayList<Int>()
+        var refR = 0; var refG = 0; var refB = 0; var refL = -1
+        var i0 = 0
+        while (i0 < n) {
+            val c = bg[i0]
+            val r = (c shr 16) and 255; val g = (c shr 8) and 255; val b = c and 255
+            val l = (r * 77 + g * 150 + b * 29) shr 8
+            samples.add(l)
+            if (l > refL) { refL = l; refR = r; refG = g; refB = b }
+            i0 += 13
+        }
+        samples.sort()
+        val medianL = if (samples.isEmpty()) 200 else samples[samples.size / 2]
+
+        val s = p.shadow.coerceIn(0, 100)          // 0: không xóa bóng, 100: xóa hoàn toàn
+        val glare = p.glare.coerceIn(0, 100)
+
+        val lut = when (p.mode) {
+            Mode.BW -> levelsLut(80, 210, 1.7)
+            Mode.GRAY -> levelsLut(22, 238, 1.25)
+            else -> levelsLut(28, 232, 1.35)
+        }
 
         for (i in 0 until n) {
             val c = px[i]
-            val b = bg[i]
-            var r = norm((c shr 16) and 255, (b shr 16) and 255)
-            var g = norm((c shr 8) and 255, (b shr 8) and 255)
-            var bl = norm(c and 255, b and 255)
+            val b0 = bg[i]
+            val bgR = (b0 shr 16) and 255
+            val bgG = (b0 shr 8) and 255
+            val bgB = b0 and 255
+            val effR = (refR * (100 - s) + bgR * s) / 100
+            val effG = (refG * (100 - s) + bgG * s) / 100
+            val effB = (refB * (100 - s) + bgB * s) / 100
+            var r = norm((c shr 16) and 255, effR)
+            var g = norm((c shr 8) and 255, effG)
+            var bl = norm(c and 255, effB)
 
-            if (mode == Mode.BW) {
-                val y = lut[(r * 77 + g * 150 + bl * 29) shr 8]
-                px[i] = (0xFF shl 24) or (y shl 16) or (y shl 8) or y
-            } else {
-                r = lut[r]; g = lut[g]; bl = lut[bl]
-                val y = (r * 77 + g * 150 + bl * 29) shr 8
-                val chroma = max(r, max(g, bl)) - min(r, min(g, bl))
-                val k = when {
-                    chroma < 14 -> 0      // gần xám → xám trung tính (chữ đen, nền trắng sạch)
-                    chroma < 30 -> 100    // màu nhạt → giữ nguyên
-                    else -> 165           // mực màu rõ (chữ ký xanh, dấu đỏ) → tươi hơn
+            if (glare > 0) {
+                // Vùng nền sáng hơn trung vị = vùng chói → tăng độ đậm nét chữ ở đó
+                val bgL = (bgR * 77 + bgG * 150 + bgB * 29) shr 8
+                val mask = ((bgL - medianL) * 256 / 35).coerceIn(0, 256) * glare / 100
+                val f = 256 + mask * 2
+                r = 255 - min(255, (255 - r) * f / 256)
+                g = 255 - min(255, (255 - g) * f / 256)
+                bl = 255 - min(255, (255 - bl) * f / 256)
+            }
+
+            when (p.mode) {
+                Mode.BW, Mode.GRAY -> {
+                    val y = lut[(r * 77 + g * 150 + bl * 29) shr 8]
+                    px[i] = (0xFF shl 24) or (y shl 16) or (y shl 8) or y
                 }
-                r = clamp(y + (r - y) * k / 100)
-                g = clamp(y + (g - y) * k / 100)
-                bl = clamp(y + (bl - y) * k / 100)
-                px[i] = (0xFF shl 24) or (r shl 16) or (g shl 8) or bl
+                else -> {
+                    r = lut[r]; g = lut[g]; bl = lut[bl]
+                    val y = (r * 77 + g * 150 + bl * 29) shr 8
+                    val chroma = max(r, max(g, bl)) - min(r, min(g, bl))
+                    val k = when {
+                        chroma < 14 -> 0      // gần xám → xám trung tính: chữ đen, nền trắng sạch
+                        chroma < 30 -> 100    // màu nhạt → giữ nguyên
+                        else -> 165           // mực màu (chữ ký xanh, dấu đỏ) → tươi hơn
+                    }
+                    r = clamp(y + (r - y) * k / 100)
+                    g = clamp(y + (g - y) * k / 100)
+                    bl = clamp(y + (bl - y) * k / 100)
+                    px[i] = (0xFF shl 24) or (r shl 16) or (g shl 8) or bl
+                }
             }
         }
-        // Làm nét: ghi kết quả vào bg (tái sử dụng bộ nhớ)
-        sharpen(px, bg, w, h, if (mode == Mode.BW) 70 else 60)
-        return Bitmap.createBitmap(bg, w, h, Bitmap.Config.ARGB_8888)
+        val amount = p.sharpen.coerceIn(0, 100) * 3 / 2
+        if (amount > 0) {
+            sharpen(px, bg, w, h, amount)
+            return Bitmap.createBitmap(bg, w, h, Bitmap.Config.ARGB_8888)
+        }
+        return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
     }
+
+    /** Ảnh dùng cho nhận dạng chữ: xám, tương phản cao. */
+    fun forOcr(src: Bitmap): Bitmap = process(src, Params(Mode.GRAY, 90, 40, 30))
 
     private fun norm(v: Int, b: Int): Int {
         val bb = if (b < 70) 70 else b
@@ -189,10 +296,10 @@ object Enhance {
                 val r = (c shr 16) and 255
                 val g = (c shr 8) and 255
                 val b = c and 255
-                val nr = clamp(r + (r - sr / 9) * amount / 100)
-                val ng = clamp(g + (g - sg / 9) * amount / 100)
-                val nb = clamp(b + (b - sb / 9) * amount / 100)
-                dst[i] = (0xFF shl 24) or (nr shl 16) or (ng shl 8) or nb
+                dst[i] = (0xFF shl 24) or
+                        (clamp(r + (r - sr / 9) * amount / 100) shl 16) or
+                        (clamp(g + (g - sg / 9) * amount / 100) shl 8) or
+                        clamp(b + (b - sb / 9) * amount / 100)
             }
         }
     }

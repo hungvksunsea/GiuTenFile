@@ -11,8 +11,8 @@ android {
         applicationId = "vn.khachung.scan"
         minSdk = 29
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
     }
 
     buildTypes {
@@ -35,4 +35,6 @@ android {
 dependencies {
     // Trình scan tài liệu của Google: tự nhận mép giấy, căn phẳng trang
     implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0-beta1")
+    // Trích xuất văn bản (OCR) – chạy offline trên máy
+    implementation("com.google.mlkit:text-recognition:16.0.1")
 }
