@@ -1,0 +1,189 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="18dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Dịch Nhanh"
+            android:textSize="26sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:text="Dịch chữ trên màn hình mọi app • Thuyết minh tiếng Anh → tiếng Việt"
+            android:textSize="14sp" />
+
+        <Button
+            android:id="@+id/btnToggle"
+            android:layout_width="match_parent"
+            android:layout_height="64dp"
+            android:text="BẬT DỊCH NHANH"
+            android:textSize="17sp" />
+
+        <TextView
+            android:id="@+id/txtStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textSize="13sp" />
+
+        <!-- ===== Quyền ===== -->
+        <TextView
+            style="@style/TextAppearance.Material3.TitleMedium"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:text="1. Cấp quyền (làm 1 lần)" />
+
+        <Button
+            android:id="@+id/btnOverlay"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Hiển thị trên ứng dụng khác" />
+
+        <Button
+            android:id="@+id/btnMic"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Quyền ghi âm (cho thuyết minh)" />
+
+        <Button
+            android:id="@+id/btnBattery"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Không tối ưu pin (tránh bị tắt ngầm)" />
+
+        <Button
+            android:id="@+id/btnTtsVi"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Cài giọng đọc tiếng Việt" />
+
+        <!-- ===== Tải dữ liệu ===== -->
+        <TextView
+            style="@style/TextAppearance.Material3.TitleMedium"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:text="2. Tải dữ liệu" />
+
+        <TextView
+            android:id="@+id/txtModel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="13sp" />
+
+        <ProgressBar
+            android:id="@+id/progress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="100"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/btnModelSmall"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Tải nhận dạng giọng Anh – bản nhẹ (40MB)" />
+
+        <Button
+            android:id="@+id/btnModelLarge"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Tải bản chính xác cao (128MB)" />
+
+        <Button
+            android:id="@+id/btnOffline"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Tải gói dịch offline (Anh, Trung, Nhật, Hàn…)" />
+
+        <!-- ===== Cài đặt ===== -->
+        <TextView
+            style="@style/TextAppearance.Material3.TitleMedium"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:text="3. Cài đặt" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="Ngôn ngữ chữ trên màn hình:" />
+
+        <Spinner
+            android:id="@+id/spScript"
+            android:layout_width="match_parent"
+            android:layout_height="48dp" />
+
+        <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/swOnline"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:text="Dịch online (chính xác hơn, cần mạng)" />
+
+        <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/swTts"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:text="Đọc to bản dịch khi thuyết minh" />
+
+        <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/swSub"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:text="Hiện phụ đề khi thuyết minh" />
+
+        <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/swDuck"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:text="Giảm tiếng gốc khi đang đọc tiếng Việt" />
+
+        <TextView
+            android:id="@+id/txtRate"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp" />
+
+        <SeekBar
+            android:id="@+id/seekRate"
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:max="12" />
+
+        <!-- ===== Hướng dẫn ===== -->
+        <TextView
+            style="@style/TextAppearance.Material3.TitleMedium"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:text="Cách dùng" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:lineSpacingMultiplier="1.25"
+            android:text="• Bấm BẬT → chọn &quot;Toàn bộ màn hình&quot; → Bắt đầu. Bong bóng xanh VI sẽ nổi trên mọi app.\n• CHẠM bong bóng: dịch toàn bộ chữ đang hiện trên màn hình, bản dịch phủ đúng vị trí. Chạm để đóng, chạm 2 lần để xem bản gốc, giữ để sao chép.\n• NHẤN GIỮ bong bóng: bật/tắt thuyết minh. Bong bóng chuyển màu xanh lá, mở video/podcast tiếng Anh ở app khác, app sẽ đọc tiếng Việt kèm phụ đề.\n• KÉO bong bóng để di chuyển.\n• Bôi đen chữ ở bất kỳ app nào → menu ⋮ → &quot;Dịch sang tiếng Việt&quot;.\n\nLưu ý: app ngân hàng, Netflix… chặn chụp màn hình (sẽ ra màn đen); một số app chặn thu âm thanh – khi đó thuyết minh không nhận được tiếng." />
+    </LinearLayout>
+</ScrollView>

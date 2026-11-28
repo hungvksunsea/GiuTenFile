@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "GiuTenFile"
-include(":app", ":scanner")
+include(":app", ":scanner", ":dichnhanh")

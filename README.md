@@ -48,3 +48,6 @@ content://vn.khachung.giuten.namekeep/f/storage/emulated/0/Download/Hợp đồn
 1. Mở app → bấm **Cấp quyền truy cập tệp** → bật "Cho phép quản lý tất cả tệp".
 2. ColorOS: nên vào Cài đặt → Pin → cho phép app chạy nền nếu gửi file lớn.
 3. Gửi thử 1 file PDF có tên tiếng Việt sang "Cloud của tôi" trên Zalo để kiểm tra.
+
+## Dịch Nhanh (module `dichnhanh/`)
+App dịch chữ trên màn hình mọi app (chạm bong bóng **VI**) và thuyết minh tiếng Anh → tiếng Việt khi nghe ở app khác (nhấn giữ bong bóng). APK: `DichNhanh.apk` trong Releases. Android 10+.
