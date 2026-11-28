@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Tờ tài liệu -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M38,30 L62,30 L72,40 L72,78 L38,78 Z" />
+    <path
+        android:fillColor="#99F6E4"
+        android:pathData="M62,30 L62,40 L72,40 Z" />
+    <!-- Dòng tên file -->
+    <path
+        android:fillColor="#0F766E"
+        android:pathData="M44,50 L66,50 L66,54 L44,54 Z" />
+    <path
+        android:fillColor="#0F766E"
+        android:pathData="M44,58 L60,58 L60,62 L44,62 Z" />
+    <!-- Ổ khóa nhỏ = giữ nguyên -->
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M60,66 L74,66 L74,78 L60,78 Z" />
+    <path
+        android:strokeColor="#F59E0B"
+        android:strokeWidth="2.5"
+        android:fillColor="#00000000"
+        android:pathData="M63,66 L63,62 A4,4 0 0 1 71,62 L71,66" />
+</vector>
