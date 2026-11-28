@@ -124,6 +124,9 @@ class MainActivity : Activity() {
             setPadding(dp(6), dp(6), dp(6), 0)
         }
         shortcuts.addView(button("🏠 Trang chính") { goHome() })
+        shortcuts.addView(button("📷 Scan") {
+            startActivity(Intent(this, ScanActivity::class.java))
+        })
         shortcuts.addView(button("📂 Chọn file…") { pickWithSystem() })
         shortcuts.addView(button("Bộ nhớ") { open(root) })
         for ((label, dir) in listOf(

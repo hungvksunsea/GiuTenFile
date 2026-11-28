@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">Giữ Tên File</string>
     <string name="share_label">Giữ tên → Gửi Zalo</string>
+    <string name="scan_label">Scan Giữ Màu</string>
 </resources>
