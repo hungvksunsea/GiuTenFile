@@ -33,9 +33,10 @@ object Enhance {
         var mode: Mode = Mode.COLOR,
         var shadow: Int = 80,
         var sharpen: Int = 50,
-        var glare: Int = 0
+        var glare: Int = 0,
+        var flatten: Boolean = true      // tự làm phẳng trang cong / vênh
     ) {
-        fun copy() = Params(mode, shadow, sharpen, glare)
+        fun copy() = Params(mode, shadow, sharpen, glare, flatten)
     }
 
     // ───────────────────────── Đọc ảnh ─────────────────────────

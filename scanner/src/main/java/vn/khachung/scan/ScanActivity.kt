@@ -53,7 +53,7 @@ class ScanActivity : Activity() {
     ) {
         fun serialize(): String = listOf(
             uri.toString(), params.mode.name, params.shadow, params.sharpen, params.glare, rotation,
-            quad?.joinToString(",") ?: "-"
+            quad?.joinToString(",") ?: "-", params.flatten
         ).joinToString(SEP)
 
         companion object {
@@ -62,7 +62,8 @@ class ScanActivity : Activity() {
                 val a = s.split(SEP)
                 PageState(
                     Uri.parse(a[0]),
-                    Enhance.Params(Enhance.Mode.valueOf(a[1]), a[2].toInt(), a[3].toInt(), a[4].toInt()),
+                    Enhance.Params(Enhance.Mode.valueOf(a[1]), a[2].toInt(), a[3].toInt(), a[4].toInt(),
+                        a.getOrNull(7)?.toBoolean() ?: true),
                     a[5].toInt(),
                     if (a[6] == "-") null else a[6].split(",").map { it.toFloat() }.toFloatArray()
                 )
@@ -160,11 +161,20 @@ class ScanActivity : Activity() {
     /** Ảnh đã xoay/cắt/lọc của 1 trang, kích thước tối đa [maxSide]. Chạy ở luồng nền. */
     private fun render(p: PageState, maxSide: Int): Bitmap? {
         val src = Enhance.load(this, p.uri, maxSide) ?: return null
-        val prepared = Enhance.prepare(src, p.rotation, p.quad)
+        val prepared = geometry(src, p.rotation, p.quad, p.params.flatten)
         if (prepared !== src) src.recycle()
         val out = Enhance.process(prepared, p.params)
         if (out !== prepared) prepared.recycle()
         return out
+    }
+
+    /** Xoay → cắt/làm thẳng → làm phẳng trang cong. Không đụng tới [src]. */
+    private fun geometry(src: Bitmap, rotation: Int, quad: FloatArray?, flatten: Boolean): Bitmap {
+        val prepared = Enhance.prepare(src, rotation, quad)
+        if (!flatten) return prepared
+        val flat = try { Dewarp.apply(prepared) } catch (e: Throwable) { prepared }
+        if (flat !== prepared && prepared !== src) prepared.recycle()
+        return flat
     }
 
     // ───────────────────────────── Màn hình danh sách ─────────────────────────────
@@ -230,7 +240,8 @@ class ScanActivity : Activity() {
             info.addView(TextView(this).apply {
                 text = "Bộ lọc: ${p.params.mode.label}" +
                         (if (p.rotation != 0) " • xoay ${p.rotation}°" else "") +
-                        (if (!Enhance.isFullQuad(p.quad)) " • đã cắt" else "")
+                        (if (!Enhance.isFullQuad(p.quad)) " • đã cắt" else "") +
+                        (if (p.params.flatten) " • làm phẳng" else "")
                 textSize = 12f
                 setTextColor(Color.GRAY)
             })
@@ -346,6 +357,13 @@ class ScanActivity : Activity() {
             refreshPreview()
         })
         tools.addView(button("✂️ Cắt / Làm thẳng") { showCrop(idx) })
+        lateinit var flatBtn: Button
+        flatBtn = button(flatLabel(p)) {
+            p.params.flatten = !p.params.flatten
+            flatBtn.text = flatLabel(p)
+            refreshPreview()
+        }
+        tools.addView(flatBtn)
         tools.addView(button("📷 Chụp lại") { replaceIndex = idx; startScan(1) })
         tools.addView(button("🔤 Trích xuất văn bản") { runOcr(p) })
         tools.addView(button("🗑 Xóa trang") {
@@ -386,6 +404,9 @@ class ScanActivity : Activity() {
         setContentView(root)
         refreshPreview()
     }
+
+    private fun flatLabel(p: PageState) =
+        if (p.params.flatten) "〰 Làm phẳng trang cong: BẬT" else "〰 Làm phẳng trang cong: TẮT"
 
     private fun slider(label: String, value: Int, onSet: (Int) -> Unit): View {
         val r = row().apply { setPadding(dp(8), 0, dp(4), 0) }
@@ -453,7 +474,7 @@ class ScanActivity : Activity() {
                     editSrc
                 }
                 if (src == null) null else {
-                    val prepared = Enhance.prepare(src, rot, quad)
+                    val prepared = geometry(src, rot, quad, params.flatten)
                     val out = Enhance.process(prepared, params)
                     if (prepared !== src && out !== prepared) prepared.recycle()
                     out
@@ -515,11 +536,12 @@ class ScanActivity : Activity() {
 
     private fun runOcr(p: PageState) {
         Toast.makeText(this, "Đang nhận dạng chữ…", Toast.LENGTH_SHORT).show()
+        val flat = p.params.flatten
         val rot = p.rotation
         val quad = p.quad?.copyOf()
         pool.execute {
             val bmp = try {
-                Enhance.load(this, p.uri, 2400)?.let { Enhance.forOcr(Enhance.prepare(it, rot, quad)) }
+                Enhance.load(this, p.uri, 2400)?.let { Enhance.forOcr(geometry(it, rot, quad, flat)) }
             } catch (e: Throwable) { null }
             runOnUiThread {
                 if (bmp == null) {
