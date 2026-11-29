@@ -140,12 +140,8 @@ object Enhance {
         val s = p.shadow.coerceIn(0, 100)          // 0: không xóa bóng, 100: xóa hoàn toàn
         val glare = p.glare.coerceIn(0, 100)
 
-        val lut = when (p.mode) {
-            Mode.BW -> levelsLut(80, 210, 1.7)
-            Mode.GRAY -> levelsLut(22, 238, 1.25)
-            else -> levelsLut(28, 232, 1.35)
-        }
-
+        // ── Lượt 1: chia nền (xóa bóng) + khử chói, lưu lại & đo độ đậm của mực ──
+        val hist = IntArray(256)
         for (i in 0 until n) {
             val c = px[i]
             val b0 = bg[i]
@@ -158,9 +154,7 @@ object Enhance {
             var r = norm((c shr 16) and 255, effR)
             var g = norm((c shr 8) and 255, effG)
             var bl = norm(c and 255, effB)
-
             if (glare > 0) {
-                // Vùng nền sáng hơn trung vị = vùng chói → tăng độ đậm nét chữ ở đó
                 val bgL = (bgR * 77 + bgG * 150 + bgB * 29) shr 8
                 val mask = ((bgL - medianL) * 256 / 35).coerceIn(0, 256) * glare / 100
                 val f = 256 + mask * 2
@@ -168,7 +162,27 @@ object Enhance {
                 g = 255 - min(255, (255 - g) * f / 256)
                 bl = 255 - min(255, (255 - bl) * f / 256)
             }
+            px[i] = (0xFF shl 24) or (r shl 16) or (g shl 8) or bl
+            hist[(r * 77 + g * 150 + bl * 29) shr 8]++
+        }
+        // Điểm đen tự động: 1% điểm ảnh tối nhất → gần đen tuyệt đối (chữ đậm như bản OPPO)
+        var acc = 0
+        var p1 = 0
+        while (p1 < 255 && acc + hist[p1] < n / 100) { acc += hist[p1]; p1++ }
+        val black = (p1 + 8).coerceIn(20, 150)
 
+        val lut = when (p.mode) {
+            Mode.BW -> levelsLut(max(80, black + 25), 205, 1.8)
+            Mode.GRAY -> levelsLut(max(15, black - 8), 226, 1.35)
+            else -> levelsLut(black, 220, 1.45)   // white 220: xóa vết mờ, chữ in hằn mặt sau
+        }
+
+        // ── Lượt 2: tông màu + giữ/tăng màu mực ──
+        for (i in 0 until n) {
+            val c = px[i]
+            var r = (c shr 16) and 255
+            var g = (c shr 8) and 255
+            var bl = c and 255
             when (p.mode) {
                 Mode.BW, Mode.GRAY -> {
                     val y = lut[(r * 77 + g * 150 + bl * 29) shr 8]
@@ -190,7 +204,20 @@ object Enhance {
                 }
             }
         }
-        val amount = p.sharpen.coerceIn(0, 100) * 3 / 2
+
+        // ── Làm sạch mép: dải 1,2% sát viền (thường là nền ngoài tờ giấy / góc đen) → trắng ──
+        val band = (min(w, h) * 12 / 1000) + 2
+        val white = 0xFFFFFFFF.toInt()
+        for (y in 0 until h) {
+            val row = y * w
+            if (y < band || y >= h - band) {
+                for (x in 0 until w) px[row + x] = white
+            } else {
+                for (x in 0 until band) { px[row + x] = white; px[row + w - 1 - x] = white }
+            }
+        }
+
+        val amount = p.sharpen.coerceIn(0, 100) * 9 / 5
         if (amount > 0) {
             sharpen(px, bg, w, h, amount)
             return Bitmap.createBitmap(bg, w, h, Bitmap.Config.ARGB_8888)
