@@ -129,6 +129,13 @@ class MainActivity : Activity() {
             if (i != null) startActivity(i)
             else Toast.makeText(this, "Chưa cài app \"Scan Giữ Màu\" – tải ở trang Releases", Toast.LENGTH_LONG).show()
         })
+        shortcuts.addView(button("📸 Ảnh gốc") {
+            val cam = File(root, "DCIM/Camera")
+            open(if (cam.isDirectory) cam else File(root, Environment.DIRECTORY_DCIM))
+            Prefs.setSortRecent(this, true)
+            sortBtn.text = sortLabel()
+            load()
+        })
         shortcuts.addView(button("📂 Chọn file…") { pickWithSystem() })
         shortcuts.addView(button("Bộ nhớ") { open(root) })
         for ((label, dir) in listOf(
@@ -360,11 +367,16 @@ class MainActivity : Activity() {
         }
         val hidden = Prefs.hidden(this)
         val docsOnly = Prefs.docsOnly(this)
+        // Thư mục ảnh (DCIM, Pictures, Zalo…): luôn hiện ảnh/video để gửi bản gốc
+        val photoDir = cwd.absolutePath.let {
+            it.contains("/DCIM") || it.contains("/Pictures") || it.contains("/Screenshots") ||
+                it.contains("/Camera", ignoreCase = true)
+        }
         pinnedSet.clear()
         pinnedSet.addAll(Prefs.pinned(this))
         val raw = cwd.listFiles()?.filter {
             !it.name.startsWith(".") && !Docs.isHidden(it, hidden) &&
-                (it.isDirectory || !docsOnly || Docs.isDoc(it))
+                (it.isDirectory || !docsOnly || Docs.isDoc(it) || (photoDir && Thumbs.supports(it)))
         } ?: emptyList()
         val recent = Prefs.sortRecent(this)
         allEntries = raw.sortedWith(
