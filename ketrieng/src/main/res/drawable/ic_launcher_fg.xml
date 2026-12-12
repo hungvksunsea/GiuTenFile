@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Thân két -->
+    <path android:fillColor="#E8D5A8" android:pathData="M32,34 L76,34 Q78,34 78,36 L78,74 Q78,76 76,76 L32,76 Q30,76 30,74 L30,36 Q30,34 32,34 Z" />
+    <path android:fillColor="#0F3D3E" android:pathData="M35,39 L73,39 L73,71 L35,71 Z" />
+    <!-- Núm xoay -->
+    <path android:fillColor="#E8D5A8" android:pathData="M54,46 A9,9 0 1,1 53.99,46 Z" />
+    <path android:fillColor="#0F3D3E" android:pathData="M54,51 A4,4 0 1,1 53.99,51 Z" />
+    <path android:fillColor="#E8D5A8" android:pathData="M53,44 L55,44 L55,49 L53,49 Z" />
+    <!-- Bản lề -->
+    <path android:fillColor="#E8D5A8" android:pathData="M38,44 L41,44 L41,50 L38,50 Z M38,60 L41,60 L41,66 L38,66 Z" />
+</vector>
