@@ -319,7 +319,8 @@ class ViewerActivity : Activity() {
     }
 
     private fun openExternal(it: Item) {
-        Work(this, "Đang mở").run({ Vault.decryptTo(this, it, "out") }) { f ->
+        val item = it
+        Work(this, "Đang mở").run({ _ -> Vault.decryptTo(this, item, "out") }) { f ->
             val uri = TempProvider.uriFor(this, f)
             val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri, it.mime)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
