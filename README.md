@@ -51,3 +51,17 @@ content://vn.khachung.giuten.namekeep/f/storage/emulated/0/Download/Hợp đồn
 
 ## Dịch Nhanh (module `dichnhanh/`)
 App dịch chữ trên màn hình mọi app (chạm bong bóng **VI**) và thuyết minh tiếng Anh → tiếng Việt khi nghe ở app khác (nhấn giữ bong bóng). APK: `DichNhanh.apk` trong Releases. Android 10+.
+
+## Két Riêng (module `ketrieng/`)
+App cất ảnh, video và tệp quan trọng **tách hẳn khỏi Thư viện ảnh**. APK: `KetRieng.apk` trong Releases. Android 10+.
+
+| Tính năng | Mô tả |
+|---|---|
+| Nơi lưu | Vùng nhớ riêng của app – Thư viện ảnh, app Tệp, máy tính cắm cáp đều không thấy |
+| Mã hoá | AES-256-GCM, khoá chính được bọc bằng Android Keystore (chip bảo mật) |
+| Khoá | Mã PIN 4–8 số (lưu dạng băm PBKDF2) + vân tay/khuôn mặt; tự khoá khi rời app; sai 5 lần phải chờ |
+| Chống lộ | Chặn chụp/ghi màn hình, ẩn nội dung trong danh sách app gần đây |
+| Cất vào két | Chụp ảnh/quay video thẳng vào két; chọn ảnh/tệp; hoặc Chia sẻ → "Két Riêng" từ app khác; tuỳ chọn xoá bản gốc |
+| Xem | Ảnh (phóng to, vuốt), video, PDF, văn bản ngay trong app; tệp khác mở bằng app ngoài qua bản tạm |
+| Quản lý | Thư mục, tìm theo tên, chọn nhiều → chia sẻ / xuất ra / chuyển thư mục / đổi tên / xoá |
+| Sao lưu | Xuất toàn bộ ra 1 tệp `.ketbak` mã hoá bằng mật khẩu riêng; khôi phục trên máy mới |
